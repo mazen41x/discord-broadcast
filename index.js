@@ -45,7 +45,7 @@ const initializeClients = async () => {
             successfulLogins++;
             logger.info(`Client logged in: ${client.user.tag} (${successfulLogins}/${config.bot.tokens.filter(Boolean).length})`);
         } catch (error) {
-            logger.error(`Failed to login with token: ${token.substring(0, 8)}... Error: ${error.message}`);
+            logger.error(`Failed to login with token index ${config.bot.tokens.indexOf(token) + 1}: ${error.message}`);
         }
     }
     
@@ -89,6 +89,10 @@ const setupEventListeners = (client) => {
                 return message.reply(languageManager.translate('messages.invalidGuild'));
             }
 
+            if (!message.member.roles.cache.has(config.server.broadcastRoleId)) {
+                return message.reply(languageManager.translate('messages.permissionDenied'));
+            }
+
             try {
                 logger.info('Fetching guild members for test command...');
                 await message.guild.members.fetch();
@@ -112,11 +116,23 @@ const setupEventListeners = (client) => {
         }
 
         if (message.content === '-language') {
+            if (!message.guild || message.guild.id !== config.server.guildId) {
+                return message.reply(languageManager.translate('messages.invalidGuild'));
+            }
+            if (!message.member.roles.cache.has(config.server.broadcastRoleId)) {
+                return message.reply(languageManager.translate('messages.permissionDenied'));
+            }
             await broadcastController.handleLanguageCommand(message);
             return;
         }
 
         if (message.content.startsWith('-lang ')) {
+            if (!message.guild || message.guild.id !== config.server.guildId) {
+                return message.reply(languageManager.translate('messages.invalidGuild'));
+            }
+            if (!message.member.roles.cache.has(config.server.broadcastRoleId)) {
+                return message.reply(languageManager.translate('messages.permissionDenied'));
+            }
             const langCode = message.content.split(' ')[1]?.toLowerCase();
             if (langCode && languageManager.getAllLanguages()[langCode]) {
                 languageManager.setDefaultLanguage(langCode);

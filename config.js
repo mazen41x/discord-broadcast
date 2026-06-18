@@ -1,11 +1,13 @@
+require('dotenv').config();
+
 module.exports = {
     bot: {
         tokens: [
-          "MTMxNDE1MDc4ODAxMTkxNzM0Mg.GUgmEW.cKyN271J3mdKAuaWbCHv0xunBS8I-DGkxUpoQ0",              // Main bot token - Replace with your actual token
-        //  "YOUR_SECOND_BOT_TOKEN_HERE",      // 2 bot token - Uncomment and replace to use
-        //  "YOUR_THIRD_BOT_TOKEN_HERE",       // 3 bot token - Uncomment and replace to use
-        //  "YOUR_FOURTH_BOT_TOKEN_HERE",      // 4 bot token - Uncomment and replace to use
-        //  "YOUR_FIFTH_BOT_TOKEN_HERE",       // 5 bot token - Uncomment and replace to use
+            process.env.DISCORD_TOKEN,
+            process.env.DISCORD_TOKEN_2,
+            process.env.DISCORD_TOKEN_3,
+            process.env.DISCORD_TOKEN_4,
+            process.env.DISCORD_TOKEN_5,
         ].filter(Boolean),
 
         defaultLanguage: 'ar', // ar | en لغة البوت
@@ -17,9 +19,9 @@ module.exports = {
         }
     },
     server: {
-        guildId: '1223045204152422551',         // ايدي السيرفر
-        broadcastRoleId: '1358254684502229154', // ايدي الرول اللي يستخدم عليها البوت
-        reportChannelId: '1360039251403608205' // ايدي الروم اللي يرسل فيه البوت التقارير
+        guildId: process.env.GUILD_ID || '',
+        broadcastRoleId: process.env.BROADCAST_ROLE_ID || '',
+        reportChannelId: process.env.REPORT_CHANNEL_ID || '',
     },
     broadcast: {
         cooldownTime: 1000, // لا تلعب فيها
