@@ -2,7 +2,7 @@ const { MessageEmbed, MessageActionRow, MessageButton, MessageSelectMenu } = req
 const config = require('../../config');
 const broadcastManager = require('../models/BroadcastManager');
 const languageManager = require('../models/LanguageManager');
-const { createLogger } = require('../utils/helpers');
+const { createLogger, truncateText, createErrorEmbed, createInfoEmbed, getBroadcastFooter } = require('../utils/helpers');
 
 const logger = createLogger('BroadcastController');
 const MAX_BROADCAST_LENGTH = 2000;
@@ -18,23 +18,17 @@ class BroadcastController {
         try {
             if (message.guild.id !== config.server.guildId) {
                 return message.reply({
-                    embeds: [
-                        new MessageEmbed()
-                            .setColor(config.colors.error)
-                            .setDescription(languageManager.translate('messages.permissionDenied'))
-                    ]
+                    embeds: [createErrorEmbed(null, languageManager.translate('messages.permissionDenied'))]
                 });
             }
 
             const hasPermission = message.member.roles.cache.has(config.server.broadcastRoleId);
             if (!hasPermission) {
                 return message.reply({
-                    embeds: [
-                        new MessageEmbed()
-                            .setColor(config.colors.error)
-                            .setTitle(languageManager.translate('embeds.errors.permissionDenied'))
-                            .setDescription(languageManager.translate('messages.permissionDenied'))
-                    ]
+                    embeds: [createErrorEmbed(
+                        languageManager.translate('embeds.errors.permissionDenied'),
+                        languageManager.translate('messages.permissionDenied')
+                    )]
                 });
             }
 
@@ -42,38 +36,29 @@ class BroadcastController {
             
             if (!broadcastMessage) {
                 return message.reply({
-                    embeds: [
-                        new MessageEmbed()
-                            .setColor(config.colors.error)
-                            .setDescription(languageManager.translate('messages.emptyMessage'))
-                    ]
+                    embeds: [createErrorEmbed(null, languageManager.translate('messages.emptyMessage'))]
                 });
             }
             
             if (broadcastMessage.length > MAX_BROADCAST_LENGTH) {
                 return message.reply({
-                    embeds: [
-                        new MessageEmbed()
-                            .setColor(config.colors.error)
-                            .setTitle(languageManager.translate('embeds.errors.messageTooLong'))
-                            .setDescription(languageManager.translate('messages.messageTooLong', 
-                                MAX_BROADCAST_LENGTH, 
-                                broadcastMessage.length))
-                    ]
+                    embeds: [createErrorEmbed(
+                        languageManager.translate('embeds.errors.messageTooLong'),
+                        languageManager.translate('messages.messageTooLong', 
+                            MAX_BROADCAST_LENGTH, 
+                            broadcastMessage.length)
+                    )]
                 });
             }
 
             this.broadcasts.set(message.author.id, broadcastMessage);
 
-            const embed = new MessageEmbed()
-                .setColor(config.colors.primary)
-                .setTitle(languageManager.translate('embeds.broadcast.title'))
-                .setDescription(languageManager.translate('embeds.broadcast.description'))
+            const embed = createInfoEmbed(
+                    languageManager.translate('embeds.broadcast.title'),
+                    languageManager.translate('embeds.broadcast.description'))
                 .addField(
                     languageManager.translate('embeds.broadcast.messageContent'),
-                    `\`\`\`${broadcastMessage.length > MAX_PREVIEW_LENGTH ? 
-                        broadcastMessage.slice(0, MAX_PREVIEW_LENGTH) + '...' : 
-                        broadcastMessage}\`\`\``
+                    `\`\`\`${truncateText(broadcastMessage, MAX_PREVIEW_LENGTH)}\`\`\``
                 )
                 .addField(
                     languageManager.translate('embeds.broadcast.messageInfo'),
@@ -102,11 +87,7 @@ class BroadcastController {
         try {
             if (message.guild.id !== config.server.guildId) {
                 return message.reply({
-                    embeds: [
-                        new MessageEmbed()
-                            .setColor(config.colors.error)
-                            .setDescription(languageManager.translate('messages.invalidGuild'))
-                    ]
+                    embeds: [createErrorEmbed(null, languageManager.translate('messages.invalidGuild'))]
                 });
             }
 
@@ -115,10 +96,9 @@ class BroadcastController {
                 return `${lang.language.code}: ${lang.language.native}`;
             }).join('\n');
             
-            const embed = new MessageEmbed()
-                .setColor(config.colors.primary)
-                .setTitle(languageManager.translate('system.languageSelection'))
-                .setDescription(languageManager.translate('system.selectLanguage') + '\n\n' + langOptions);
+            const embed = createInfoEmbed(
+                languageManager.translate('system.languageSelection'),
+                languageManager.translate('system.selectLanguage') + '\n\n' + langOptions);
             
             await message.reply({
                 embeds: [embed],
@@ -132,15 +112,42 @@ class BroadcastController {
         }
     }
 
+    _getBroadcastOrExpired(interaction) {
+        const broadcastMessage = this.broadcasts.get(interaction.user.id);
+        if (!broadcastMessage) {
+            interaction.reply({
+                content: languageManager.translate('messages.sessionExpired'),
+                ephemeral: true
+            });
+            return null;
+        }
+        return broadcastMessage;
+    }
+
+    _getLanguageContext() {
+        const lang = languageManager.getDefaultLanguageCode();
+        const languages = languageManager.getAllLanguages();
+        return { lang, languages };
+    }
+
+    _createConfirmationEmbed(broadcastMessage, targetDescription, languages, lang) {
+        return createInfoEmbed(languages[lang].embeds.broadcast.title, null)
+            .addField(
+                languages[lang].embeds.broadcast.messageContent,
+                `\`\`\`${truncateText(broadcastMessage, MAX_PREVIEW_LENGTH)}\`\`\``
+            )
+            .addField(
+                languages[lang].embeds.broadcast.targetAudience,
+                targetDescription
+            )
+            .setFooter(getBroadcastFooter(broadcastManager.clients.length))
+            .setTimestamp();
+    }
+
     async handleButtonInteraction(interaction) {
         try {
-            const broadcastMessage = this.broadcasts.get(interaction.user.id);
-            if (!broadcastMessage) {
-                return interaction.reply({
-                    content: languageManager.translate('messages.sessionExpired'),
-                    ephemeral: true
-                });
-            }
+            const broadcastMessage = this._getBroadcastOrExpired(interaction);
+            if (!broadcastMessage) return;
 
             if (interaction.customId.startsWith('target_')) {
                 const target = interaction.customId.split('_')[1];
@@ -154,8 +161,7 @@ class BroadcastController {
             }
             
             if (interaction.customId === 'bc_cancel') {
-                const lang = languageManager.getDefaultLanguageCode();
-                const languages = languageManager.getAllLanguages();
+                const { lang, languages } = this._getLanguageContext();
                 
                 await interaction.update({ 
                     components: [], 
@@ -199,26 +205,16 @@ class BroadcastController {
             }
             
             if (interaction.customId === 'select_role') {
-                const broadcastMessage = this.broadcasts.get(interaction.user.id);
-                if (!broadcastMessage) {
-                    return interaction.reply({
-                        content: languageManager.translate('messages.sessionExpired'),
-                        ephemeral: true
-                    });
-                }
+                const broadcastMessage = this._getBroadcastOrExpired(interaction);
+                if (!broadcastMessage) return;
                 
                 await this.handleRoleSelection(interaction, interaction.values[0], broadcastMessage);
                 return;
             }
             
             if (interaction.customId === 'select_user') {
-                const broadcastMessage = this.broadcasts.get(interaction.user.id);
-                if (!broadcastMessage) {
-                    return interaction.reply({
-                        content: languageManager.translate('messages.sessionExpired'),
-                        ephemeral: true
-                    });
-                }
+                const broadcastMessage = this._getBroadcastOrExpired(interaction);
+                if (!broadcastMessage) return;
                 
                 await this.handleUserSelection(interaction, broadcastMessage);
                 return;
@@ -299,8 +295,7 @@ class BroadcastController {
 
     async handleTargetSelection(interaction, target, broadcastMessage) {
         try {
-            const lang = languageManager.getDefaultLanguageCode();
-            const languages = languageManager.getAllLanguages();
+            const { lang, languages } = this._getLanguageContext();
             
             await interaction.guild.members.fetch({ withPresences: true });
             let members = interaction.guild.members.cache.filter(member => !member.user.bot);
@@ -349,12 +344,7 @@ class BroadcastController {
                         );
                     
                     await interaction.update({
-                        embeds: [
-                            new MessageEmbed()
-                                .setColor(config.colors.primary)
-                                .setTitle(languages[lang].embeds.broadcast.title)
-                                .setDescription(languages[lang].messages.selectRole)
-                        ],
+                        embeds: [createInfoEmbed(languages[lang].embeds.broadcast.title, languages[lang].messages.selectRole)],
                         components: [roleRow]
                     });
                     return;
@@ -378,12 +368,7 @@ class BroadcastController {
                         );
                     
                     await interaction.update({
-                        embeds: [
-                            new MessageEmbed()
-                                .setColor(config.colors.primary)
-                                .setTitle(languages[lang].embeds.broadcast.title)
-                                .setDescription(languages[lang].messages.selectUser)
-                        ],
+                        embeds: [createInfoEmbed(languages[lang].embeds.broadcast.title, languages[lang].messages.selectUser)],
                         components: [userRow]
                     });
                     return;
@@ -395,21 +380,11 @@ class BroadcastController {
                     targetMembers
                 });
 
-                const confirmEmbed = new MessageEmbed()
-                    .setColor(config.colors.primary)
-                    .setTitle(languages[lang].embeds.broadcast.title)
-                    .addField(
-                        languages[lang].embeds.broadcast.messageContent,
-                        `\`\`\`${broadcastMessage.length > MAX_PREVIEW_LENGTH ? 
-                            broadcastMessage.slice(0, MAX_PREVIEW_LENGTH) + '...' : 
-                            broadcastMessage}\`\`\``
-                    )
-                    .addField(
-                        languages[lang].embeds.broadcast.targetAudience,
-                        `${targetDescription} (${targetMembers.size} ${languages[lang].messages.members})`
-                    )
-                    .setFooter(`Broadcast System • Multiple Clients: ${broadcastManager.clients.length}`)
-                    .setTimestamp();
+                const confirmEmbed = this._createConfirmationEmbed(
+                    broadcastMessage,
+                    `${targetDescription} (${targetMembers.size} ${languages[lang].messages.members})`,
+                    languages, lang
+                );
 
                 await interaction.update({
                     embeds: [confirmEmbed],
@@ -429,19 +404,16 @@ class BroadcastController {
 
     async handleRoleSelection(interaction, roleId, broadcastMessage) {
         try {
-            const lang = languageManager.getDefaultLanguageCode();
-            const languages = languageManager.getAllLanguages();
+            const { lang, languages } = this._getLanguageContext();
             
             const role = interaction.guild.roles.cache.get(roleId);
             
             if (!role) {
                 return interaction.update({
-                    embeds: [
-                        new MessageEmbed()
-                            .setColor(config.colors.error)
-                            .setTitle(languages[lang].embeds.errors.missingRole)
-                            .setDescription(languages[lang].messages.missingRole)
-                    ],
+                    embeds: [createErrorEmbed(
+                        languages[lang].embeds.errors.missingRole,
+                        languages[lang].messages.missingRole
+                    )],
                     components: []
                 });
             }
@@ -455,21 +427,11 @@ class BroadcastController {
                 targetMembers: members
             });
 
-            const confirmEmbed = new MessageEmbed()
-                .setColor(config.colors.primary)
-                .setTitle(languages[lang].embeds.broadcast.title)
-                .addField(
-                    languages[lang].embeds.broadcast.messageContent,
-                    `\`\`\`${broadcastMessage.length > MAX_PREVIEW_LENGTH ? 
-                        broadcastMessage.slice(0, MAX_PREVIEW_LENGTH) + '...' : 
-                        broadcastMessage}\`\`\``
-                )
-                .addField(
-                    languages[lang].embeds.broadcast.targetAudience,
-                    `${languages[lang].buttons.roleMembers}: ${role.name} (${members.size} ${languages[lang].messages.members})`
-                )
-                .setFooter(`Broadcast System • Multiple Clients: ${broadcastManager.clients.length}`)
-                .setTimestamp();
+            const confirmEmbed = this._createConfirmationEmbed(
+                broadcastMessage,
+                `${languages[lang].buttons.roleMembers}: ${role.name} (${members.size} ${languages[lang].messages.members})`,
+                languages, lang
+            );
 
             await interaction.update({
                 embeds: [confirmEmbed],
@@ -488,19 +450,16 @@ class BroadcastController {
 
     async handleUserSelection(interaction, userId, broadcastMessage) {
         try {
-            const lang = languageManager.getDefaultLanguageCode();
-            const languages = languageManager.getAllLanguages();
+            const { lang, languages } = this._getLanguageContext();
             
             const member = await interaction.guild.members.fetch(userId).catch(() => null);
             
             if (!member) {
                 return interaction.update({
-                    embeds: [
-                        new MessageEmbed()
-                            .setColor(config.colors.error)
-                            .setTitle(languages[lang].embeds.errors.userNotFound)
-                            .setDescription(languages[lang].messages.userNotFound)
-                    ],
+                    embeds: [createErrorEmbed(
+                        languages[lang].embeds.errors.userNotFound,
+                        languages[lang].messages.userNotFound
+                    )],
                     components: []
                 });
             }
@@ -512,21 +471,11 @@ class BroadcastController {
                 targetMembers: members
             });
 
-            const confirmEmbed = new MessageEmbed()
-                .setColor(config.colors.primary)
-                .setTitle(languages[lang].embeds.broadcast.title)
-                .addField(
-                    languages[lang].embeds.broadcast.messageContent,
-                    `\`\`\`${broadcastMessage.length > MAX_PREVIEW_LENGTH ? 
-                        broadcastMessage.slice(0, MAX_PREVIEW_LENGTH) + '...' : 
-                        broadcastMessage}\`\`\``
-                )
-                .addField(
-                    languages[lang].embeds.broadcast.targetAudience,
-                    `${languages[lang].buttons.specificMember}: ${member.user.tag}`
-                )
-                .setFooter(`Broadcast System • Multiple Clients: ${broadcastManager.clients.length}`)
-                .setTimestamp();
+            const confirmEmbed = this._createConfirmationEmbed(
+                broadcastMessage,
+                `${languages[lang].buttons.specificMember}: ${member.user.tag}`,
+                languages, lang
+            );
 
             await interaction.update({
                 embeds: [confirmEmbed],
@@ -545,8 +494,7 @@ class BroadcastController {
 
     async handleConfirmation(interaction, confirmed) {
         try {
-            const lang = languageManager.getDefaultLanguageCode();
-            const languages = languageManager.getAllLanguages();
+            const { lang, languages } = this._getLanguageContext();
             
             const broadcastMessage = this.broadcasts.get(interaction.user.id);
             const session = this.sessions.get(interaction.user.id);
@@ -563,7 +511,7 @@ class BroadcastController {
                     .setColor(config.colors.warning)
                     .setTitle(languages[lang].embeds.broadcast.processing)
                     .setDescription(languages[lang].messages.startingBroadcast.replace('{0}', session.targetMembers.size))
-                    .setFooter(`Broadcast System • Multiple Clients: ${broadcastManager.clients.length}`)
+                    .setFooter(getBroadcastFooter(broadcastManager.clients.length))
                     .setTimestamp();
                     
                 await interaction.update({ 

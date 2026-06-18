@@ -1,6 +1,6 @@
 const config = require('../../config');
 const { MessageEmbed } = require('discord.js');
-const { sleep, createLogger } = require('../utils/helpers');
+const { sleep, createLogger, createProgressBar, formatTime, truncateText, getClientFooter } = require('../utils/helpers');
 
 const logger = createLogger('BroadcastManager');
 
@@ -113,9 +113,7 @@ class BroadcastManager {
         
         const requestsPerSecond = config.broadcast.requestsPerSecond * validClientCount;
         const estimatedTimePerMember = (config.broadcast.cooldownTime + config.broadcast.memberCooldown) / validClientCount;
-        const totalTime = estimatedTimePerMember * totalMembers;
-        const minutes = Math.floor(totalTime / 60000);
-        const seconds = Math.floor((totalTime % 60000) / 1000);
+        const estimatedTotalTime = estimatedTimePerMember * totalMembers;
 
         const membersArray = [...members.values()];
         
@@ -132,10 +130,10 @@ class BroadcastManager {
                 .replace('{0}', totalMembers))
             .addField('📊 Progress', '▪️ Initializing... 0%')
             .addField('🎯 Target Members', `${totalMembers}`, true)
-            .addField('⏱️ Estimated Time', `${minutes}m ${seconds}s`, true)
+            .addField('⏱️ Estimated Time', formatTime(estimatedTotalTime), true)
             .addField('⚡ Speed', `~${requestsPerSecond} members/sec`, true)
             .addField('🤖 Clients', `${validClientCount} bots distributing work`, true)
-            .setFooter(`Broadcast System by Wick Studio • ${validClients.map(c => c.user.tag).join(' | ')}`)
+            .setFooter(getClientFooter(validClients))
             .setTimestamp();
 
         await interaction.editReply({ embeds: [progressEmbed] });
@@ -302,24 +300,15 @@ class BroadcastManager {
     async updateProgressUI(options) {
         const { interaction, results, progress, lang, languages } = options;
         
-        const getProgressBar = (percent) => {
-            const filledCount = Math.floor(percent / 10);
-            return '█'.repeat(filledCount) + '░'.repeat(10 - filledCount);
-        };
-        
         const elapsedTime = Date.now() - results.startTime;
         const processedCount = results.processedCount;
         const remainingCount = results.totalMembers - processedCount;
         
         let remainingTime = 0;
-        let remainingMinutes = 0;
-        let remainingSeconds = 0;
         
         if (processedCount > 0) {
             const avgTimePerMember = elapsedTime / processedCount;
             remainingTime = avgTimePerMember * remainingCount;
-            remainingMinutes = Math.floor(remainingTime / 60000);
-            remainingSeconds = Math.floor((remainingTime % 60000) / 1000);
         }
         
         const currentSpeed = processedCount > 0 
@@ -329,16 +318,16 @@ class BroadcastManager {
         const progressEmbed = new MessageEmbed()
             .setColor(config.colors.primary)
             .setTitle(languages[lang].embeds.broadcast.processing)
-            .setDescription(`${getProgressBar(progress)} **${progress}%**`)
+            .setDescription(`${createProgressBar(progress)} **${progress}%**`)
             .addField('📊 Status', 
                 `▪️ Processing: **${processedCount}/${results.totalMembers}**\n` +
                 `✅ Success: **${results.successCount}**\n` +
                 `❌ Failed: **${results.failureCount}**`)
-            .addField('⏱️ Time Remaining', `${remainingMinutes}m ${remainingSeconds}s`, true)
-            .addField('⏰ Elapsed Time', `${Math.floor(elapsedTime / 60000)}m ${Math.floor((elapsedTime % 60000) / 1000)}s`, true)
+            .addField('⏱️ Time Remaining', formatTime(remainingTime), true)
+            .addField('⏰ Elapsed Time', formatTime(elapsedTime), true)
             .addField('⚡ Current Speed', `~${currentSpeed} members/sec`, true)
             .addField('🤖 Active Clients', `${this.clients.length} bots`, true)
-            .setFooter(`Broadcast System by Wick Studio • ${this.clients.map(c => c.user.tag).join(' | ')}`)
+            .setFooter(getClientFooter(this.clients))
             .setTimestamp();
         
         try {
@@ -352,11 +341,6 @@ class BroadcastManager {
         const { interaction, results, message, lang, languages } = options;
         
         try {
-            const getProgressBar = (percent) => {
-                const filledCount = Math.floor(percent / 10);
-                return '█'.repeat(filledCount) + '░'.repeat(10 - filledCount);
-            };
-            
             const totalTime = Date.now() - results.startTime;
             const averageSpeed = Math.round(results.totalMembers / (totalTime / 1000));
             
@@ -373,6 +357,8 @@ class BroadcastManager {
                 }
             }
 
+            const successPercent = Math.floor((results.successCount / results.totalMembers) * 100);
+
             const completionEmbed = new MessageEmbed()
                 .setColor(config.colors.success)
                 .setTitle(languages[lang].embeds.broadcast.completed)
@@ -380,14 +366,14 @@ class BroadcastManager {
                 .addFields([
                     {
                         name: '📊 Results', 
-                        value: `${getProgressBar(Math.floor((results.successCount / results.totalMembers) * 100))} ${Math.floor((results.successCount / results.totalMembers) * 100)}%\n\n` +
+                        value: `${createProgressBar(successPercent)} ${successPercent}%\n\n` +
                             `▪️ ${languages[lang].embeds.broadcast.totalMembers}: **${results.totalMembers}**\n` +
                             `✅ ${languages[lang].embeds.broadcast.successful}: **${results.successCount}**\n` +
                             `❌ ${languages[lang].embeds.broadcast.failed}: **${results.failureCount}**`
                     },
                     {
                         name: '⏰ Total Time', 
-                        value: `${Math.floor(totalTime / 60000)}m ${Math.floor((totalTime % 60000) / 1000)}s`, 
+                        value: formatTime(totalTime), 
                         inline: true
                     },
                     {
@@ -396,7 +382,7 @@ class BroadcastManager {
                         inline: true
                     }
                 ])
-                .setFooter({ text: `${languages[lang].system.broadcastSystem} • ${this.clients.map(c => c.user.tag).join(' | ')}` })
+                .setFooter({ text: getClientFooter(this.clients) })
                 .setTimestamp();
 
             await interaction.editReply({ embeds: [completionEmbed] });
@@ -417,9 +403,7 @@ class BroadcastManager {
             .addFields([
                 {
                     name: '📝 Message', 
-                    value: message.length > 200 ? 
-                        message.slice(0, 200) + '...' : 
-                        message
+                    value: truncateText(message, 200)
                 },
                 {
                     name: '📊 Results',
@@ -428,7 +412,7 @@ class BroadcastManager {
                         `❌ Failed: **${failureCount}**`
                 }
             ])
-            .setFooter({ text: `Broadcast System by Wick Studio • ${this.clients.map(c => c.user.tag).join(' | ')}` })
+            .setFooter({ text: getClientFooter(this.clients) })
             .setTimestamp();
 
         if (failedMembers.length > 0) {

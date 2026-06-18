@@ -1,3 +1,6 @@
+const { MessageEmbed } = require('discord.js');
+const config = require('../../config');
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const createLogger = (context) => {
@@ -55,11 +58,45 @@ const formatTime = (ms) => {
     return parts.join(' ');
 };
 
+const truncateText = (text, maxLength) => {
+    if (text.length <= maxLength) return text;
+    return text.slice(0, maxLength) + '...';
+};
+
+const createErrorEmbed = (title, description) => {
+    const embed = new MessageEmbed()
+        .setColor(config.colors.error);
+    if (title) embed.setTitle(title);
+    if (description) embed.setDescription(description);
+    return embed;
+};
+
+const createInfoEmbed = (title, description) => {
+    const embed = new MessageEmbed()
+        .setColor(config.colors.primary);
+    if (title) embed.setTitle(title);
+    if (description) embed.setDescription(description);
+    return embed;
+};
+
+const getClientFooter = (clients) => {
+    return `Broadcast System by Wick Studio • ${clients.map(c => c.user.tag).join(' | ')}`;
+};
+
+const getBroadcastFooter = (clientCount) => {
+    return `Broadcast System • Multiple Clients: ${clientCount}`;
+};
+
 module.exports = {
     sleep,
     createLogger,
     formatNumber,
     generateId,
     createProgressBar,
-    formatTime
+    formatTime,
+    truncateText,
+    createErrorEmbed,
+    createInfoEmbed,
+    getClientFooter,
+    getBroadcastFooter
 };
