@@ -486,11 +486,12 @@ class BroadcastController {
         }
     }
 
-    async handleUserSelection(interaction, userId, broadcastMessage) {
+    async handleUserSelection(interaction, broadcastMessage) {
         try {
             const lang = languageManager.getDefaultLanguageCode();
             const languages = languageManager.getAllLanguages();
             
+            const userId = interaction.values[0];
             const member = await interaction.guild.members.fetch(userId).catch(() => null);
             
             if (!member) {

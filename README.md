@@ -38,43 +38,38 @@
    npm install
    ```
 
-3. **Create a `.env` file in the root directory and add your bot tokens:**
+3. **Copy the example env file and fill in your values:**
+   ```bash
+   cp .env.example .env
+   ```
+   Then edit `.env` with your bot tokens and server IDs:
    ```
    DISCORD_TOKEN=your_main_bot_token
    DISCORD_TOKEN_2=your_second_bot_token
+   GUILD_ID=your_server_id
+   BROADCAST_ROLE_ID=your_broadcast_role_id
+   REPORT_CHANNEL_ID=your_report_channel_id
    ```
 
-4. **Configure the settings in `config.js`**
-
-5. **Start the bot**
+4. **Start the bot**
    ```bash
    npm start
    ```
 
 ## ⚙️ Configuration
 
-The bot is configured through the `config.js` file:
+All secrets and server IDs are loaded from environment variables (see `.env.example`). The `config.js` file controls non-secret settings:
 
 ```javascript
 module.exports = {
     bot: {
-        tokens: [
-            process.env.DISCORD_TOKEN,                  // Main bot token
-            process.env.DISCORD_TOKEN_2,                // 2 bot token
-        ].filter(Boolean),
-
-        defaultLanguage: 'ar', // ar | en لغة البوت
-        
+        // Tokens loaded from .env via dotenv
+        defaultLanguage: 'ar', // ar | en
         activity: {
-            name: '📢 Wick Studio', // رسالة حالة البوت
+            name: 'BOT',
             type: 'WATCHING', // PLAYING, STREAMING, LISTENING, WATCHING, COMPETING
             status: 'dnd' // online, idle, dnd, invisible
         }
-    },
-    server: {
-        guildId: 'YOUR_SERVER_ID',                  // ايدي السيرفر
-        broadcastRoleId: 'YOUR_BROADCAST_ROLE_ID',  // ايدي الرول اللي يستخدم عليها البوت
-        reportChannelId: 'YOUR_REPORT_CHANNEL_ID'   // ايدي الروم اللي يرسل فيه البوت التقارير
     },
     // Additional configuration...
 }
@@ -103,8 +98,10 @@ The broadcast panel provides the following broadcast options:
 ```
 .
 ├── index.js                      # Main entry point
-├── config.js                     # Bot configuration
-├── .env                          # Environment variables (bot tokens)
+├── config.js                     # Bot configuration (non-secret settings)
+├── .env                          # Environment variables (not committed)
+├── .env.example                  # Template for required env vars
+├── .gitignore                    # Git ignore rules
 ├── package.json                  # Project dependencies
 └── src/
     ├── models/                   # Core functionality
