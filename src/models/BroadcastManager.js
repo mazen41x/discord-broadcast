@@ -50,7 +50,9 @@ class BroadcastManager {
         }
         
         if (validClients.length === 0) {
-            logger.error(`No valid clients available - broadcasting will not work!`);
+            const error = new Error('No valid clients available - broadcasting will not work!');
+            logger.error(error.message);
+            throw error;
         }
         
         this.clients = validClients;
@@ -107,8 +109,9 @@ class BroadcastManager {
         }
         
         if (validClientCount === 0) {
-            logger.error('No valid clients available for broadcasting');
-            return null;
+            const error = new Error('No valid clients available for broadcasting');
+            logger.error(error.message);
+            throw error;
         }
         
         const requestsPerSecond = config.broadcast.requestsPerSecond * validClientCount;
@@ -158,7 +161,13 @@ class BroadcastManager {
             });
         });
         
-        await Promise.all(promises);
+        const settledResults = await Promise.allSettled(promises);
+        
+        for (const result of settledResults) {
+            if (result.status === 'rejected') {
+                logger.error(`A broadcast chunk failed unexpectedly: ${result.reason?.message || result.reason}`);
+            }
+        }
         
         logger.info(`Broadcast completed. Success: ${results.successCount}, Failed: ${results.failureCount}`);
         
@@ -224,6 +233,12 @@ class BroadcastManager {
             await client.guilds.fetch(config.server.guildId);
         } catch (error) {
             logger.error(`Client ${client.user.tag} does not have access to the server: ${error.message}`);
+            for (const member of members) {
+                results.failureCount++;
+                results.failedMembers.push(`<@${member.id}>`);
+                results.processedCount++;
+            }
+            return;
         }
         
         for (const member of members) {
@@ -443,7 +458,9 @@ class BroadcastManager {
                         try {
                             const user = this.clients[0].users.cache.get(userId);
                             if (user) return `${user.username}#${user.discriminator}`;
-                        } catch (e) {}
+                        } catch (e) {
+                            logger.warn(`Failed to resolve username for user ID ${userId}: ${e.message}`);
+                        }
                     }
                     return member;
                 }
@@ -451,7 +468,9 @@ class BroadcastManager {
                 try {
                     if (member.user) return `${member.user.username}#${member.user.discriminator}`;
                     if (member.username) return `${member.username}#${member.discriminator}`;
-                } catch (e) {}
+                } catch (e) {
+                    logger.warn(`Failed to format member name: ${e.message}`);
+                }
                 
                 return String(member);
             });
