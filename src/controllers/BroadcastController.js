@@ -94,7 +94,9 @@ class BroadcastController {
             logger.info(`Broadcast command initiated by ${message.author.tag}`);
         } catch (error) {
             logger.error(`Error handling broadcast command: ${error.message}`, error);
-            message.reply(languageManager.translate('messages.targetSelectionError'));
+            await message.reply(languageManager.translate('messages.targetSelectionError')).catch(replyErr => {
+                logger.error('Failed to send broadcast command error reply:', replyErr);
+            });
         }
     }
 
@@ -128,7 +130,9 @@ class BroadcastController {
             logger.info(`Language command executed by ${message.author.tag}`);
         } catch (error) {
             logger.error(`Error handling language command: ${error.message}`, error);
-            message.reply(languageManager.translate('system.errorOccurred'));
+            await message.reply(languageManager.translate('system.errorOccurred')).catch(replyErr => {
+                logger.error('Failed to send language command error reply:', replyErr);
+            });
         }
     }
 
@@ -175,9 +179,12 @@ class BroadcastController {
             }
         } catch (error) {
             logger.error(`Error handling button interaction: ${error.message}`, error);
-            interaction.reply({
+            const replyMethod = interaction.replied || interaction.deferred ? 'followUp' : 'reply';
+            await interaction[replyMethod]({
                 content: languageManager.translate('system.errorOccurred'),
                 ephemeral: true
+            }).catch(replyErr => {
+                logger.error('Failed to send button interaction error reply:', replyErr);
             });
         }
     }
@@ -225,9 +232,12 @@ class BroadcastController {
             }
         } catch (error) {
             logger.error(`Error handling select menu interaction: ${error.message}`, error);
-            interaction.reply({
+            const replyMethod = interaction.replied || interaction.deferred ? 'followUp' : 'reply';
+            await interaction[replyMethod]({
                 content: languageManager.translate('system.errorOccurred'),
                 ephemeral: true
+            }).catch(replyErr => {
+                logger.error('Failed to send select menu interaction error reply:', replyErr);
             });
         }
     }
@@ -491,7 +501,10 @@ class BroadcastController {
             const lang = languageManager.getDefaultLanguageCode();
             const languages = languageManager.getAllLanguages();
             
-            const member = await interaction.guild.members.fetch(userId).catch(() => null);
+            const member = await interaction.guild.members.fetch(userId).catch(fetchErr => {
+                logger.warn(`Failed to fetch member ${userId}: ${fetchErr.message}`);
+                return null;
+            });
             
             if (!member) {
                 return interaction.update({
@@ -573,13 +586,27 @@ class BroadcastController {
                 
                 logger.info(`Broadcast confirmed by ${interaction.user.tag} to ${session.targetMembers.size} members`);
                 
-                await broadcastManager.startBroadcast({
-                    interaction,
-                    members: session.targetMembers,
-                    message: broadcastMessage,
-                    lang,
-                    languages
-                });
+                try {
+                    await broadcastManager.startBroadcast({
+                        interaction,
+                        members: session.targetMembers,
+                        message: broadcastMessage,
+                        lang,
+                        languages
+                    });
+                } catch (broadcastError) {
+                    logger.error(`Broadcast failed: ${broadcastError.message}`, broadcastError);
+                    await interaction.editReply({
+                        embeds: [
+                            new MessageEmbed()
+                                .setColor(config.colors.error)
+                                .setTitle(languages[lang].embeds.errors?.broadcastFailed || 'Broadcast Failed')
+                                .setDescription(broadcastError.message)
+                        ]
+                    }).catch(replyErr => {
+                        logger.error('Failed to send broadcast failure reply:', replyErr);
+                    });
+                }
             } else {
                 await interaction.update({ 
                     components: [], 

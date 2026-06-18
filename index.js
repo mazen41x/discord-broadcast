@@ -84,70 +84,91 @@ const setupEventListeners = (client) => {
         
         if (message.author.bot) return;
 
-        if (message.content === '-wick') {
-            if (!message.guild || message.guild.id !== config.server.guildId) {
-                return message.reply(languageManager.translate('messages.invalidGuild'));
+        try {
+            if (message.content === '-wick') {
+                if (!message.guild || message.guild.id !== config.server.guildId) {
+                    await message.reply(languageManager.translate('messages.invalidGuild'));
+                    return;
+                }
+
+                try {
+                    logger.info('Fetching guild members for test command...');
+                    await message.guild.members.fetch();
+                    const members = message.guild.members.cache.filter(member => !member.user.bot);
+                    logger.info(`Test Command: Fetched ${members.size} members.`);
+                    
+                    const totalBots = clients.length;
+                    const estimatedSpeed = config.broadcast.requestsPerSecond * totalBots;
+                    const estimatedTime = Math.ceil(members.size / estimatedSpeed);
+                    
+                    await message.reply(languageManager.translate('messages.testResults', 
+                        members.size,
+                        totalBots,
+                        estimatedSpeed,
+                        estimatedTime));
+                } catch (error) {
+                    logger.error('Error fetching members during test command:', error);
+                    await message.reply(languageManager.translate('messages.testError')).catch(replyErr => {
+                        logger.error('Failed to send test error reply:', replyErr);
+                    });
+                }
+                return;
             }
 
-            try {
-                logger.info('Fetching guild members for test command...');
-                await message.guild.members.fetch();
-                const members = message.guild.members.cache.filter(member => !member.user.bot);
-                logger.info(`Test Command: Fetched ${members.size} members.`);
-                
-                const totalBots = clients.length;
-                const estimatedSpeed = config.broadcast.requestsPerSecond * totalBots;
-                const estimatedTime = Math.ceil(members.size / estimatedSpeed);
-                
-                message.reply(languageManager.translate('messages.testResults', 
-                    members.size,
-                    totalBots,
-                    estimatedSpeed,
-                    estimatedTime));
-            } catch (error) {
-                logger.error('Error fetching members during test command:', error);
-                message.reply(languageManager.translate('messages.testError'));
+            if (message.content === '-language') {
+                await broadcastController.handleLanguageCommand(message);
+                return;
             }
-            return;
-        }
 
-        if (message.content === '-language') {
-            await broadcastController.handleLanguageCommand(message);
-            return;
-        }
-
-        if (message.content.startsWith('-lang ')) {
-            const langCode = message.content.split(' ')[1]?.toLowerCase();
-            if (langCode && languageManager.getAllLanguages()[langCode]) {
-                languageManager.setDefaultLanguage(langCode);
-                
-                message.reply(languageManager.translate('system.languageUpdated', 
-                    languageManager.getLanguage().language.native));
-                
-                logger.info(`Language changed to ${langCode} by ${message.author.tag}`);
-            } else {
-                message.reply(languageManager.translate('system.invalidLanguage'));
+            if (message.content.startsWith('-lang ')) {
+                const langCode = message.content.split(' ')[1]?.toLowerCase();
+                if (langCode && languageManager.getAllLanguages()[langCode]) {
+                    languageManager.setDefaultLanguage(langCode);
+                    
+                    await message.reply(languageManager.translate('system.languageUpdated', 
+                        languageManager.getLanguage().language.native));
+                    
+                    logger.info(`Language changed to ${langCode} by ${message.author.tag}`);
+                } else {
+                    await message.reply(languageManager.translate('system.invalidLanguage'));
+                }
+                return;
             }
-            return;
-        }
-        
-        if (message.content.startsWith('-bc ')) {
-            await broadcastController.handleCommand(message);
-            return;
+            
+            if (message.content.startsWith('-bc ')) {
+                await broadcastController.handleCommand(message);
+                return;
+            }
+        } catch (error) {
+            logger.error(`Unhandled error in messageCreate handler: ${error.message}`, error);
+            await message.reply('An unexpected error occurred. Please try again later.').catch(replyErr => {
+                logger.error('Failed to send error reply to user:', replyErr);
+            });
         }
     });
     
     client.on('interactionCreate', async (interaction) => {
         if (clients.length > 0 && client !== clients[0]) return;
         
-        if (interaction.isButton()) {
-            await broadcastController.handleButtonInteraction(interaction);
-            return;
-        }
+        try {
+            if (interaction.isButton()) {
+                await broadcastController.handleButtonInteraction(interaction);
+                return;
+            }
 
-        if (interaction.isSelectMenu()) {
-            await broadcastController.handleSelectMenuInteraction(interaction);
-            return;
+            if (interaction.isSelectMenu()) {
+                await broadcastController.handleSelectMenuInteraction(interaction);
+                return;
+            }
+        } catch (error) {
+            logger.error(`Unhandled error in interactionCreate handler: ${error.message}`, error);
+            const replyMethod = interaction.replied || interaction.deferred ? 'followUp' : 'reply';
+            await interaction[replyMethod]({
+                content: 'An unexpected error occurred. Please try again later.',
+                ephemeral: true
+            }).catch(replyErr => {
+                logger.error('Failed to send error reply for interaction:', replyErr);
+            });
         }
     });
 };
